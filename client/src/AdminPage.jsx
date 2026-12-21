@@ -9,8 +9,9 @@ export default function AdminPage() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState('')
-  const [sort, setSort] = useState('desc')
-  const [page, setPage] = useState(1)
+  const [category, setCategory] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [savingId, setSavingId] = useState(null)
 
   useEffect(() => {
@@ -25,10 +26,22 @@ export default function AdminPage() {
     }
   }, [])
 
-  const filtered = items.filter(item => !status || item.status === status).sort((a, b) => sort === 'asc' ? a.id - b.id : b.id - a.id)
-  const totalPages = Math.max(1, Math.ceil(filtered.length / 4))
-  const currentPage = Math.min(page, totalPages)
-  const visible = filtered.slice((currentPage - 1) * 4, currentPage * 4)
+  const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'Дата «с» не должна быть позже даты «по»' : ''
+
+  function toISODate(value) {
+    if (typeof value !== "string") {
+      return false
+    }
+
+    const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value)
+
+    return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
+  }
+
+  const filtered = rangeError ? [] : items.filter(item => {
+    const date = toISODate(item.start_date)
+    return (!status || item.status === status) && (!category || item.category === category) && (!dateFrom || (date !== '' && date >= dateFrom)) && (!dateTo || (date !== '' && date <= dateTo))
+  })
 
   async function saveStatus(id, nextStatus) {
     if (savingId !== null) return
@@ -62,7 +75,6 @@ export default function AdminPage() {
             value={status}
             onChange={event => {
               setStatus(event.target.value)
-              setPage(1)
             }}
           >
             <option value="">Все статусы</option>
@@ -74,20 +86,58 @@ export default function AdminPage() {
           </select>
         </label>
         <label className="field">
-          <span>Порядок заявок</span>
+          <span>Фильтр по категории зала</span>
           <select
-            value={sort}
+            value={category}
             onChange={event => {
-              setSort(event.target.value)
-              setPage(1)
+              setCategory(event.target.value)
             }}
           >
-            <option value="desc">Сначала новые</option>
-            <option value="asc">Сначала старые</option>
+            <option value="">Все категории</option>
+            <option value="Стандарт">Стандарт</option>
+            <option value="Комфорт">Комфорт</option>
+            <option value="Премиум">Премиум</option>
           </select>
         </label>
+        <fieldset className="date-range">
+          <legend>Фильтр по дате</legend>
+          <div className="row">
+            <label className="field">
+              <span>С</span>
+              <input
+                type="date"
+                value={dateFrom}
+                max={dateTo || undefined}
+                onChange={event => setDateFrom(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>По</span>
+              <input
+                type="date"
+                value={dateTo}
+                min={dateFrom || undefined}
+                onChange={event => setDateTo(event.target.value)}
+              />
+            </label>
+          </div>
+        </fieldset>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setStatus('')
+            setCategory('')
+            setDateFrom('')
+            setDateTo('')
+          }}
+        >
+          Сбросить фильтры
+        </button>
         <a href="/admin">Обновить список</a>
       </div>
+
+      {rangeError && <p className="form-error" role="alert">{rangeError}</p>}
 
       {loading && <p>Загрузка...</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -105,7 +155,7 @@ export default function AdminPage() {
       )}
 
       <div className="grid cols-2">
-        {visible.map(item => (
+        {filtered.map(item => (
           <ItemCard key={item.id} item={item}>
             <h2>Заявка № {item.id}</h2>
             <h3>{item.title}</h3>
@@ -116,35 +166,26 @@ export default function AdminPage() {
             <p>Дата начала съёмки: {item.start_date}</p>
             <p>Время начала съёмки: {item.start_time}</p>
             <p>Способ оплаты: {item.payment_method}</p>
-            <label className="field">
+            <div className="field">
               <span>Статус (сохраняется сразу)</span>
-              <select
-                value={item.status}
-                disabled={savingId !== null}
-                onChange={event => saveStatus(item.id, event.target.value)}
-              >
-                {statuses.map(status => (
-                  <option key={status.value} value={status.value}>
-                    {status.label}
-                  </option>
+              <div className="status-options" role="group" aria-label={'Статус заявки № ' + item.id}>
+                {statuses.map(option => (
+                  <button
+                    type="button"
+                    className="status-option"
+                    key={option.value}
+                    aria-pressed={option.value === item.status}
+                    disabled={savingId !== null || option.value === item.status}
+                    onClick={() => saveStatus(item.id, option.value)}
+                  >
+                    {option.label}
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
           </ItemCard>
         ))}
       </div>
-
-      <nav className="row" aria-label="Страницы заявок">
-        <button className="btn" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
-          Назад
-        </button>
-
-        <span>{currentPage} / {totalPages}</span>
-
-        <button className="btn" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>
-          Вперёд
-        </button>
-      </nav>
     </>
   )
 }
